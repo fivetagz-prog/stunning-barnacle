@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ScriptBlox Finder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+        
+        :root {
+            --primary: 217 70 239;
+        }
+        
+        .tail-container {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .logo-font {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .card-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+
+        .gradient-bg {
+            background: radial-gradient(ellipse at top, #1e1b4b 0%, #0a0a0f 55%);
+        }
+
+        textarea {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        }
+
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="min-h-screen gradient-bg text-slate-100 tail-container">
+    <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <header class="mb-8 flex flex-col items-start gap-2">
+            <div class="flex items-center gap-3">
+                <div class="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-500 to-indigo-500 shadow-[0_0_30px_-5px_rgba(217,70,239,0.6)]">
+                    <span class="text-xl font-black logo-font">S</span>
+                </div>
+                <h1 class="bg-gradient-to-r from-fuchsia-300 via-violet-200 to-indigo-300 bg-clip-text text-3xl font-black tracking-tight text-transparent sm:text-4xl logo-font">
+                    ScriptBlox Finder
+                </h1>
+            </div>
+            <p class="text-sm text-slate-400">Search, browse and grab Roblox scripts in style.</p>
+        </header>
+
+        <!-- Search Form -->
+        <form id="searchForm" class="mb-8 flex gap-2 rounded-2xl border border-white/10 bg-white/5 p-2 backdrop-blur">
+            <input 
+                id="searchInput"
+                type="text" 
+                placeholder="Search scripts (e.g. blox fruits)…" 
+                class="flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-slate-500"
+            >
+            <button 
+                type="submit"
+                class="rounded-xl bg-gradient-to-r from-fuchsia-500 to-indigo-500 px-5 py-2 text-sm font-semibold shadow-lg shadow-fuchsia-500/20 transition hover:brightness-110 flex items-center gap-2"
+            >
+                <i class="fas fa-search"></i>
+                Search
+            </button>
+        </form>
+
+        <!-- Loading -->
+        <div id="loading" class="hidden py-20 text-center text-slate-400">
+            <div class="inline-flex items-center gap-3">
+                <div class="animate-spin h-5 w-5 border-2 border-fuchsia-500 border-t-transparent rounded-full"></div>
+                Loading…
+            </div>
+        </div>
+
+        <!-- Error -->
+        <div id="error" class="hidden rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-300"></div>
+
+        <!-- Results -->
+        <div id="results" class="hidden">
+            <div id="scriptsGrid" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"></div>
+
+            <!-- Pagination -->
+            <nav id="pagination" class="mt-10 flex flex-wrap items-center justify-center gap-2"></nav>
+            <p id="pageInfo" class="mt-3 text-center text-xs text-slate-500"></p>
+        </div>
+
+        <div id="no-results" class="hidden py-20 text-center">
+            <div class="mx-auto max-w-md">
+                <i class="fas fa-folder-open text-6xl text-slate-600 mb-4"></i>
+                <h3 class="text-xl font-semibold mb-2">No scripts found</h3>
+                <p class="text-slate-400">Try different search terms or browse all scripts.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const IMG_BASE = "https://scriptblox.com";
+        
+        function imgUrl(p) {
+            if (!p) return "";
+            if (p.startsWith("http")) return p;
+            return IMG_BASE + p;
+        }
+
+        let currentPage = 1;
+        let currentQuery = "";
+        let currentData = null;
+
+        function getPageNumbers(current, total) {
+            const out = [];
+            if (total <= 7) {
+                for (let i = 1; i <= total; i++) out.push(i);
+                return out;
+            }
+            out.push(1);
+            if (current > 3) out.push("…");
+            const start = Math.max(2, current - 1);
+            const end = Math.min(total - 1, current + 1);
+            for (let i = start; i <= end; i++) out.push(i);
+            if (current < total - 2) out.push("…");
+            out.push(total);
+            return out;
+        }
+
+        function createScriptCard(script) {
+            const created = new Date(script.createdAt);
+            const dateStr = created.toLocaleDateString(undefined, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+            });
+
+            const card = document.createElement("article");
+            card.className = `group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.02] shadow-xl backdrop-blur card-hover hover:border-fuchsia-400/40 hover:shadow-fuchsia-500/10`;
+
+            card.innerHTML = `
+                <div class="relative aspect-video overflow-hidden bg-slate-900">
+                    ${script.image ? `
+                        <img src="${imgUrl(script.image)}" 
+                             alt="${script.title}"
+                             class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                             loading="lazy"
+                             onerror="this.style.opacity='0'">
+                    ` : `
+                        <div class="grid h-full w-full place-items-center text-slate-600">no preview</div>
+                    `}
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent"></div>
+                    ${script.game ? `
+                    <div class="absolute bottom-2 left-2 flex items-center gap-2 rounded-full bg-black/50 px-2 py-1 backdrop-blur">
+                        <img src="${imgUrl(script.game.imageUrl)}" 
+                             alt="" 
+                             class="h-5 w-5 rounded"
+                             onerror="this.style.display='none'">
+                        <span class="text-xs font-medium">${script.game.name}</span>
+                    </div>
+                    ` : ''}
+                </div>
+
+                <div class="space-y-3 p-4">
+                    <h3 class="line-clamp-2 text-base font-bold leading-snug">${script.title}</h3>
+
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <div class="rounded-lg border border-white/5 bg-white/5 px-2 py-1.5">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400">Views</div>
+                            <div class="truncate font-semibold">${(script.views ?? 0).toLocaleString()}</div>
+                        </div>
+                        <div class="rounded-lg border border-white/5 bg-white/5 px-2 py-1.5">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400">Created</div>
+                            <div class="truncate font-semibold">${dateStr}</div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                        <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${script.isUniversal ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300' : 'border-slate-500/30 bg-slate-500/10 text-slate-400'}">
+                            Universal: ${script.isUniversal ? "True" : "False"}
+                        </span>
+                        <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${script.key ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300' : 'border-slate-500/30 bg-slate-500/10 text-slate-400'}">
+                            Key: ${script.key ? "True" : "False"}
+                        </span>
+                        <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${script.isPatched ? 'border-red-400/40 bg-red-400/10 text-red-300' : 'border-slate-500/30 bg-slate-500/10 text-slate-400'}">
+                            Patched: ${script.isPatched ? "True" : "False"}
+                        </span>
+                    </div>
+
+                    <div class="relative">
+                        <textarea readonly 
+                                  class="h-24 w-full resize-none rounded-lg border border-white/10 bg-black/40 p-2 font-mono text-[11px] text-emerald-200 outline-none">${script.script || ''}</textarea>
+                        <button onclick="copyScript('${script._id}', this)" 
+                                class="absolute right-2 top-2 rounded-md px-2.5 py-1 text-[11px] font-semibold transition bg-white/10 text-white hover:bg-white/20">
+                            Copy
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            return card;
+        }
+
+        window.copyScript = async function(id, btn) {
+            const card = btn.closest('article');
+            const textarea = card.querySelector('textarea');
+            const text = textarea.value;
+            
+            try {
+                await navigator.clipboard.writeText(text);
+                
+                const originalText = btn.textContent;
+                btn.textContent = "Copied!";
+                btn.classList.add('!bg-emerald-500', '!text-black');
+                
+                setTimeout(() => {
+                    btn.textContent = originalText;
+                    btn.classList.remove('!bg-emerald-500', '!text-black');
+                }, 1500);
+            } catch (err) {
+                console.error("Failed to copy", err);
+            }
+        };
+
+        async function fetchScripts(page = 1, query = "") {
+            const loadingEl = document.getElementById('loading');
+            const errorEl = document.getElementById('error');
+            const resultsEl = document.getElementById('results');
+            const noResultsEl = document.getElementById('no-results');
+            
+            loadingEl.classList.remove('hidden');
+            errorEl.classList.add('hidden');
+            resultsEl.classList.add('hidden');
+            noResultsEl.classList.add('hidden');
+
+            try {
+                let url;
+                if (query.trim()) {
+                    url = `https://scriptblox.com/api/script/search?q=${encodeURIComponent(query)}&page=${page}`;
+                } else {
+                    url = `https://scriptblox.com/api/script/fetch?page=${page}`;
+                }
+
+                const response = await fetch(url);
+                const json = await response.json();
+
+                currentData = {
+                    scripts: json.result?.scripts || [],
+                    totalPages: json.result?.totalPages || 1
+                };
+
+                renderResults();
+            } catch (e) {
+                errorEl.textContent = "Failed to fetch scripts: " + e.message;
+                errorEl.classList.remove('hidden');
+            } finally {
+                loadingEl.classList.add('hidden');
+            }
+        }
+
+        function renderResults() {
+            const resultsEl = document.getElementById('results');
+            const gridEl = document.getElementById('scriptsGrid');
+            const paginationEl = document.getElementById('pagination');
+            const pageInfoEl = document.getElementById('pageInfo');
+            const noResultsEl = document.getElementById('no-results');
+
+            gridEl.innerHTML = '';
+            
+            if (!currentData || currentData.scripts.length === 0) {
+                noResultsEl.classList.remove('hidden');
+                resultsEl.classList.add('hidden');
+                return;
+            }
+
+            resultsEl.classList.remove('hidden');
+            noResultsEl.classList.add('hidden');
+
+            // Render cards
+            currentData.scripts.forEach(script => {
+                const card = createScriptCard(script);
+                gridEl.appendChild(card);
+            });
+
+            // Render pagination
+            const totalPages = currentData.totalPages;
+            paginationEl.innerHTML = '';
+
+            // Prev button
+            const prevBtn = document.createElement('button');
+            prevBtn.className = `rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40`;
+            prevBtn.textContent = '← Prev';
+            prevBtn.disabled = currentPage <= 1;
+            prevBtn.onclick = () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    fetchScripts(currentPage, currentQuery);
+                }
+            };
+            paginationEl.appendChild(prevBtn);
+
+            // Page numbers
+            const pageNumbers = getPageNumbers(currentPage, totalPages);
+            pageNumbers.forEach(num => {
+                if (num === "…") {
+                    const span = document.createElement('span');
+                    span.className = "px-2 text-slate-500";
+                    span.textContent = "…";
+                    paginationEl.appendChild(span);
+                } else {
+                    const btn = document.createElement('button');
+                    btn.className = `grid h-10 w-10 place-items-center rounded-xl border text-sm font-semibold transition ${
+                        num === currentPage 
+                            ? "border-fuchsia-400 bg-gradient-to-br from-fuchsia-500 to-indigo-500 shadow-lg shadow-fuchsia-500/30" 
+                            : "border-white/10 bg-white/5 hover:bg-white/10"
+                    }`;
+                    btn.textContent = num;
+                    btn.onclick = () => {
+                        currentPage = num;
+                        fetchScripts(currentPage, currentQuery);
+                    };
+                    paginationEl.appendChild(btn);
+                }
+            });
+
+            // Next button
+            const nextBtn = document.createElement('button');
+            nextBtn.className = `rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40`;
+            nextBtn.textContent = 'Next →';
+            nextBtn.disabled = currentPage >= totalPages;
+            nextBtn.onclick = () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    fetchScripts(currentPage, currentQuery);
+                }
+            };
+            paginationEl.appendChild(nextBtn);
+
+            pageInfoEl.textContent = `Page ${currentPage} of ${totalPages}`;
+        }
+
+        // Form submit
+        document.getElementById('searchForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const input = document.getElementById('searchInput');
+            currentQuery = input.value.trim();
+            currentPage = 1;
+            fetchScripts(1, currentQuery);
+        });
+
+        // Load initial data (all scripts)
+        window.onload = function() {
+            fetchScripts(1, "");
+        };
+    </script>
+</body>
+  </html>
